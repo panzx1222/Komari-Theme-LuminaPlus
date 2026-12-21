@@ -241,12 +241,12 @@ function parseAsn(value: string | undefined): number | null {
   return Number.isSafeInteger(asn) && asn > 0 ? asn : null;
 }
 
-const NON_MAINLAND_PROVINCES = new Set(["香港", "澳门", "台湾"]);
+const NON_MAINLAND_REGION = /香港|澳[门門]|台[湾灣]|臺灣|hong\s*kong|macau|macao|taiwan|^(hk|mo|tw)$/i;
 
 function isMainlandGeo(country: string, province: string): boolean {
   const value = country.trim();
-  if (!value.includes("中国") && !/^china$/i.test(value)) return false;
-  return !NON_MAINLAND_PROVINCES.has(province.trim());
+  if (NON_MAINLAND_REGION.test(value) || NON_MAINLAND_REGION.test(province.trim())) return false;
+  return value.includes("中国") || /^(china|cn)$/i.test(value);
 }
 
 /** 统一省份写法：nexttrace 有时给「广东」，有时给「广东省」。 */
@@ -261,7 +261,7 @@ const TRACEROUTE_HOP_PATTERN = /^\s*(\d+)\s+((?:\d{1,3}\.){3}\d{1,3})\b/;
 
 /**
  * 解析 nexttrace `--raw`（`ttl|ip|host|rtt|asn|国家|省|市|区|owner|lat|lng`）或
- * traceroute `-n` 的输出。同一跳多次探测时取第一条有地址的记录。
+ * traceroute `-n` 的输出。同一跳保留首个地址，仅用相同地址的后续记录补全缺失字段。
  */
 export function parseBackRouteOutput(output: string): ParsedBackRouteOutput {
   const result: ParsedBackRouteOutput = { tool: null, carriers: {} };
@@ -270,7 +270,10 @@ export function parseBackRouteOutput(output: string): ParsedBackRouteOutput {
 
   const flush = () => {
     if (!current) return;
-    result.carriers[current] = [...hops.values()].sort((left, right) => left.ttl - right.ttl);
+    // 等同一 TTL 的所有采样解析完，再用 IP 前缀兜底，避免覆盖后续明确的 ASN。
+    result.carriers[current] = [...hops.values()]
+      .map((hop) => ({ ...hop, asn: hop.asn ?? resolveBackboneAsn(hop.ip) }))
+      .sort((left, right) => left.ttl - right.ttl);
   };
 
   for (const rawLine of output.split(/\r?\n/)) {
@@ -295,16 +298,18 @@ export function parseBackRouteOutput(output: string): ParsedBackRouteOutput {
       const fields = line.split("|");
       const ttl = Number(fields[0]);
       const ip = fields[1]?.trim() ?? "";
-      if (!Number.isInteger(ttl) || ttl <= 0 || !ip || ip === "*" || hops.has(ttl)) continue;
+      if (!Number.isInteger(ttl) || ttl <= 0 || !parseIpv4Octets(ip)) continue;
+      const previous = hops.get(ttl);
+      if (previous && previous.ip !== ip) continue;
       let asn = parseAsn(fields[4]);
       if (ip.startsWith("59.43.")) asn = 4809;
       if (/CTGNet/i.test(fields[9] ?? "")) asn = 23764;
-      const mainland = isMainlandGeo(fields[5] ?? "", fields[6] ?? "");
-      const province = mainland ? normalizeProvince(fields[6]) : undefined;
+      const mainland = previous?.mainland || isMainlandGeo(fields[5] ?? "", fields[6] ?? "");
+      const province = previous?.province ?? (mainland ? normalizeProvince(fields[6]) : undefined);
       hops.set(ttl, {
         ttl,
         ip,
-        asn: asn ?? resolveBackboneAsn(ip),
+        asn: previous?.asn ?? asn,
         mainland,
         ...(province ? { province } : {}),
       });
@@ -315,7 +320,7 @@ export function parseBackRouteOutput(output: string): ParsedBackRouteOutput {
       const ttl = Number(matched[1]);
       if (hops.has(ttl)) continue;
       const ip = matched[2]!;
-      hops.set(ttl, { ttl, ip, asn: resolveBackboneAsn(ip), mainland: false });
+      hops.set(ttl, { ttl, ip, asn: null, mainland: false });
     }
   }
   flush();
@@ -439,6 +444,7 @@ function fallbackByAllAsns(
   if (all.has(58807)) return "CMIN2";
   if (all.has(9929)) return "9929";
   if (all.has(10099)) return "10099";
+  if (all.has(23764)) return "CTGGIA";
   if (all.has(4809)) return classifyCn2(carrier, hops, all);
   if (all.has(9808) || all.has(58453)) return "CMI";
   if (all.has(4134)) return "163";
@@ -460,6 +466,7 @@ export function classifyBackRoute(carrier: BackRouteCarrier, hops: readonly Back
 
   switch (hops[entry]!.asn) {
     case 4134:
+      if (carrier === "ct" && all.has(4809)) return classifyCn2(carrier, hops, all);
       return "163";
     case 4837:
       return entry > 0 && hops[entry - 1]!.asn === 10099 ? "10099" : "4837";

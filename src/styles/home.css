@@ -112,6 +112,7 @@
 
 .overview-card-head {
   display: flex;
+  min-height: 24px;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
@@ -119,15 +120,27 @@
 }
 
 .overview-card-label {
+  display: block;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-tertiary);
-  font-size: 11px;
+  color: var(--text-secondary);
+  font-size: 12px;
   font-weight: 650;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.overview-card-label::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 1em;
+  margin-right: 7px;
+  vertical-align: -0.12em;
+  border-radius: 3px;
+  background: var(--metric-accent);
 }
 
 .overview-card-action {
@@ -138,9 +151,9 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-secondary);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--metric-accent) 10%, transparent);
+  color: color-mix(in srgb, var(--metric-accent) 72%, var(--text-primary));
   box-shadow: none;
   opacity: 0.82;
   transition:
@@ -150,7 +163,7 @@
 }
 
 .overview-card-action:hover {
-  background: transparent;
+  background: color-mix(in srgb, var(--metric-accent) 20%, transparent);
   color: var(--text-primary);
   opacity: 1;
 }
@@ -793,6 +806,14 @@
   }
 }
 
+/* 极窄屏优先展示上下行数值。 */
+@media (max-width: 360px) {
+  .overview-card[data-metric="bandwidth"] .overview-card-rating,
+  .overview-card[data-metric="traffic"] .overview-card-rating {
+    display: none;
+  }
+}
+
 @media (max-width: 560px) {
   .home-group-tabs {
     width: 100%;
@@ -1115,6 +1136,10 @@ html.home-filter-sorting * {
   gap: 6px;
   border-radius: 12px;
   padding: 10px 13px;
+}
+
+.home-overview.is-dense .overview-card-head {
+  min-height: 22px;
 }
 
 .home-overview.is-dense .overview-card-label {

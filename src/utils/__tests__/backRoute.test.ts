@@ -52,6 +52,37 @@ const NEXTTRACE_OUTPUT = [
 ].join("\n");
 
 describe("backRoute classification (NodeQuality rules)", () => {
+  it("checks domestic 163 before CN2 even at the first mainland hop", () => {
+    const path = hops([2914], [4134, true], [4809, true], [4812, true]);
+    expect(classifyBackRoute("ct", path)).toBe("CN2GT");
+    expect(classifyBackRoute("cu", path)).toBe("163");
+    expect(classifyBackRoute("ct", hops([23764], [4812, true]))).toBe("CTGGIA");
+  });
+
+  it.each([["中国", "香港特别行政区"], ["China", "Hong Kong"], ["中国澳门", ""], ["中国", "台湾省"]])(
+    "skips %s %s when locating mainland entry",
+    (country, province) => {
+      const path = parseBackRouteOutput([
+        "__LP_ROUTE_SECTION_cm__",
+        nt(1, "223.119.50.1", "58453", country, province),
+        nt(2, "223.119.8.1", "58807", "中国", "广东"),
+        nt(3, "221.183.1.1", "9808", "中国", "广东"),
+      ].join("\n")).carriers.cm!;
+      expect(classifyBackRoute("cm", path)).toBe("CMIN2");
+    },
+  );
+
+  it("fills missing fields from the same router before applying prefix guesses", () => {
+    const path = parseBackRouteOutput([
+      "__LP_ROUTE_SECTION_cm__",
+      nt(1, "999.1.1.1", "4134"),
+      nt(1, "223.119.50.1", ""),
+      nt(1, "202.97.1.1", "4134", "中国", "上海"),
+      nt(1, "223.119.50.1", "58807", "中国", "广东省"),
+    ].join("\n")).carriers.cm;
+    expect(path).toEqual([{ ttl: 1, ip: "223.119.50.1", asn: 58807, mainland: true, province: "广东" }]);
+  });
+
   it("resolves backbone ASNs from IPv4 prefixes", () => {
     expect(resolveBackboneAsn("59.43.1.1")).toBe(4809);
     expect(resolveBackboneAsn("223.119.8.1")).toBe(58807);

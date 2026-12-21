@@ -53,7 +53,7 @@ function RouteCells({ result }: { result: BackRouteNodeResult | undefined }) {
     return <span className="text-[11px] text-[var(--text-tertiary)]">未检测</span>;
   }
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-1">
+    <span className="route-results flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
       {BACK_ROUTE_CARRIERS.map((carrier) => {
         const badge = formatBackRouteBadge(carrier, result[carrier], result);
         return (
@@ -67,8 +67,8 @@ function RouteCells({ result }: { result: BackRouteNodeResult | undefined }) {
           </span>
         );
       })}
-      <span className="text-[10.5px] text-[var(--text-tertiary)]">
-        {BACK_ROUTE_REGION_LABELS[result.region]} · {formatTestedAt(result.at)}
+      <span className="basis-full text-[11px] tabular-nums text-[var(--text-tertiary)]">
+        {BACK_ROUTE_REGION_LABELS[result.region]} · {result.tool} · {formatTestedAt(result.at)}
       </span>
     </span>
   );
@@ -326,7 +326,7 @@ export function BackRoutePanel({
           const result = settings.results[client.uuid];
           return (
             <div key={client.uuid} className="border-b border-[var(--hairline)] px-3 py-2 last:border-b-0">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <label
                 className={clsx(
                   "flex min-w-0 shrink-0 items-center gap-2 sm:w-[34%]",
@@ -343,7 +343,7 @@ export function BackRoutePanel({
                 <Flag region={client.region ?? ""} size={13} />
                 <span className="truncate text-[13px] text-[var(--text-primary)]">{client.name}</span>
               </label>
-              <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:justify-end">
                 {status?.state === "running" ? (
                   <span className="text-[11px] text-[var(--text-tertiary)]">检测中…</span>
                 ) : status?.state === "error" ? (

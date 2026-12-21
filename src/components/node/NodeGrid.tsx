@@ -204,7 +204,9 @@ function HomeOverviewCards({
   return (
     <section className={`home-overview${dense ? " is-dense" : ""}`} aria-label="首页总览">
       <article className="overview-card" data-metric="online">
-        <span className="overview-card-label">在线节点</span>
+        <div className="overview-card-head">
+          <span className="overview-card-label">在线节点</span>
+        </div>
         <div className="overview-card-main">
           <p className="overview-card-value">
             {overview.onlineNodes}
@@ -234,7 +236,9 @@ function HomeOverviewCards({
       </article>
 
       <article className="overview-card" data-metric="bandwidth">
-        <span className="overview-card-label">实时带宽</span>
+        <div className="overview-card-head">
+          <span className="overview-card-label">实时带宽</span>
+        </div>
         <div className="overview-card-main">
           <p
             className="overview-card-value"
