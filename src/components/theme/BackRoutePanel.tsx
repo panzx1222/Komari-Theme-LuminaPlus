@@ -16,6 +16,7 @@ import {
   BACK_ROUTE_REGION_LABELS,
   describeBackRouteCode,
   formatBackRouteBadge,
+  formatBackRouteEvidence,
   isMainlandChinaRegion as isMainlandChina,
   nextBackRouteAutoAt,
   type BackRouteAutoSettings,
@@ -53,7 +54,7 @@ function RouteCells({ result }: { result: BackRouteNodeResult | undefined }) {
     return <span className="text-[11px] text-[var(--text-tertiary)]">未检测</span>;
   }
   return (
-    <span className="route-results flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+    <div className="route-results flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
       {BACK_ROUTE_CARRIERS.map((carrier) => {
         const badge = formatBackRouteBadge(carrier, result[carrier], result);
         return (
@@ -70,7 +71,17 @@ function RouteCells({ result }: { result: BackRouteNodeResult | undefined }) {
       <span className="basis-full text-[11px] tabular-nums text-[var(--text-tertiary)]">
         {BACK_ROUTE_REGION_LABELS[result.region]} · {result.tool} · {formatTestedAt(result.at)}
       </span>
-    </span>
+      {BACK_ROUTE_CARRIERS.some((carrier) => result[carrier]?.evidence?.length) && (
+        <details className="min-w-0 basis-full text-[11px] text-[var(--text-secondary)]">
+          <summary className="cursor-pointer">查看骨干跳点</summary>
+          {BACK_ROUTE_CARRIERS.map((carrier) => (
+            <p key={carrier} className="mt-1 break-words">
+              {BACK_ROUTE_CARRIER_LABELS[carrier]} · {formatBackRouteEvidence(result[carrier]) || "未识别到骨干"}
+            </p>
+          ))}
+        </details>
+      )}
+    </div>
   );
 }
 

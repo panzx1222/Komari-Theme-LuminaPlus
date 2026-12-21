@@ -1,11 +1,8 @@
 /**
  * 三网回程线路：采集命令、输出解析、线路判定与展示格式。
  *
- * 判定口径对齐 NodeQuality 的「三网回程路由」（xykt/NetQuality `nexttrace_test`）：
- * 看回程进入中国大陆后第一跳的 ASN——AS4134 → 163、AS4809 → CN2GIA、AS4837 → 4837、
- * AS9929 → 9929、AS58807 → CMIN2、AS58453/AS9808 → CMI 等；第一跳认不出时，再按整条
- * 路由出现过的骨干 ASN 兜底。唯一不同的是回电信的 CN2：CN2 落地后用 163 跨省转运时，
- * 本主题细分为 CN2GT（见 classifyCn2），NodeQuality 一律判 CN2GIA。境外中转取进入大陆前最后一个境外 ASN，只有在白名单里
+ * 参考 NodeQuality 的大陆入口判定，另处理 CN2 与 163 交接、同跳多路径和仅见目的网。
+ * 境外中转取进入大陆前最后一个境外 ASN，只有在白名单里
  * （Softbank / IIJ / Level3 等）才显示为 `Softbank->163`，例如 AS979 → CN2GIA 只显示
  * `CN2GIA`。
  *
@@ -226,6 +223,8 @@ export interface BackRouteHop {
   mainland: boolean;
   /** 大陆跳点所在省份（去掉「省」「市」等后缀，如「广东」）；没有地理信息时缺省。 */
   province?: string;
+  /** 同一跳的不同响应同时指向 AS4809 和 AS4134，不能当作先后两跳。 */
+  mixedCn2?: boolean;
 }
 
 export interface ParsedBackRouteOutput {
@@ -261,19 +260,28 @@ const TRACEROUTE_HOP_PATTERN = /^\s*(\d+)\s+((?:\d{1,3}\.){3}\d{1,3})\b/;
 
 /**
  * 解析 nexttrace `--raw`（`ttl|ip|host|rtt|asn|国家|省|市|区|owner|lat|lng`）或
- * traceroute `-n` 的输出。同一跳保留首个地址，仅用相同地址的后续记录补全缺失字段。
+ * traceroute `-n` 的输出。同一跳按地址补全字段，再合并采样。
  */
 export function parseBackRouteOutput(output: string): ParsedBackRouteOutput {
   const result: ParsedBackRouteOutput = { tool: null, carriers: {} };
   let current: BackRouteCarrier | null = null;
-  let hops = new Map<number, BackRouteHop>();
+  const hops = new Map<number, Map<string, BackRouteHop>>();
 
   const flush = () => {
     if (!current) return;
-    // 等同一 TTL 的所有采样解析完，再用 IP 前缀兜底，避免覆盖后续明确的 ASN。
-    result.carriers[current] = [...hops.values()]
-      .map((hop) => ({ ...hop, asn: hop.asn ?? resolveBackboneAsn(hop.ip) }))
-      .sort((left, right) => left.ttl - right.ttl);
+    result.carriers[current] = [...hops.values()].map((samples) => {
+      const replies = [...samples.values()].map((hop) => ({
+        ...hop, asn: hop.asn ?? resolveBackboneAsn(hop.ip),
+      }));
+      const first = replies.find((hop) => hop.asn != null && CHINA_BACKBONE_ASNS.has(hop.asn))
+        ?? replies.find((hop) => hop.asn != null) ?? replies[0]!;
+      const cn2 = replies.find((hop) => hop.asn === 4809);
+      const ordinary = replies.find((hop) => hop.asn === 4134);
+      if (cn2 && ordinary) {
+        return { ...ordinary, mainland: cn2.mainland || ordinary.mainland, mixedCn2: true };
+      }
+      return first;
+    }).sort((left, right) => left.ttl - right.ttl);
   };
 
   for (const rawLine of output.split(/\r?\n/)) {
@@ -289,7 +297,7 @@ export function parseBackRouteOutput(output: string): ParsedBackRouteOutput {
       current = (BACK_ROUTE_CARRIERS as readonly string[]).includes(carrier)
         ? (carrier as BackRouteCarrier)
         : null;
-      hops = new Map();
+      hops.clear();
       continue;
     }
     if (!current) continue;
@@ -299,14 +307,15 @@ export function parseBackRouteOutput(output: string): ParsedBackRouteOutput {
       const ttl = Number(fields[0]);
       const ip = fields[1]?.trim() ?? "";
       if (!Number.isInteger(ttl) || ttl <= 0 || !parseIpv4Octets(ip)) continue;
-      const previous = hops.get(ttl);
-      if (previous && previous.ip !== ip) continue;
+      const samples = hops.get(ttl) ?? new Map<string, BackRouteHop>();
+      hops.set(ttl, samples);
+      const previous = samples.get(ip);
       let asn = parseAsn(fields[4]);
       if (ip.startsWith("59.43.")) asn = 4809;
       if (/CTGNet/i.test(fields[9] ?? "")) asn = 23764;
       const mainland = previous?.mainland || isMainlandGeo(fields[5] ?? "", fields[6] ?? "");
       const province = previous?.province ?? (mainland ? normalizeProvince(fields[6]) : undefined);
-      hops.set(ttl, {
+      samples.set(ip, {
         ttl,
         ip,
         asn: previous?.asn ?? asn,
@@ -320,7 +329,7 @@ export function parseBackRouteOutput(output: string): ParsedBackRouteOutput {
       const ttl = Number(matched[1]);
       if (hops.has(ttl)) continue;
       const ip = matched[2]!;
-      hops.set(ttl, { ttl, ip, asn: null, mainland: false });
+      hops.set(ttl, new Map([[ip, { ttl, ip, asn: null, mainland: false }]]));
     }
   }
   flush();
@@ -343,6 +352,7 @@ const ROUTE_CODE_INFO: Readonly<Record<string, RouteCodeInfo>> = {
   CN2GT: { short: "CN2GT", grade: "good" },
   CN2: { short: "CN2", grade: "good" },
   CTGGIA: { short: "CTGGIA", grade: "premium" },
+  "CN2/163": { short: "CN2/163", grade: "normal" },
   "163": { short: "163", grade: "normal" },
   "9929": { short: "9929", grade: "premium" },
   "10099": { short: "10099", grade: "good" },
@@ -359,7 +369,7 @@ const ROUTE_CODE_INFO: Readonly<Record<string, RouteCodeInfo>> = {
   ct_cn2_mixed: { short: "CN2", grade: "good" },
   ct_ctgnet: { short: "CTGGIA", grade: "premium" },
   ct_163: { short: "163", grade: "normal" },
-  ct_destination_only: { short: "163", grade: "normal" },
+  ct_destination_only: { short: "隐藏", grade: null },
   ct_unknown: { short: "无数据", grade: null },
   cu_9929: { short: "9929", grade: "premium" },
   cu_9929_mixed: { short: "9929", grade: "premium" },
@@ -419,6 +429,7 @@ function classifyCn2(
   hops: readonly BackRouteHop[],
   all: ReadonlySet<number>,
 ): string {
+  if (hops.some((hop) => hop.mixedCn2)) return "CN2/163";
   if (all.has(23764)) return "CTGGIA";
   if (carrier !== "ct") return "CN2GIA";
   const cn2Index = hops.findIndex((hop) => hop.asn === 4809);
@@ -435,7 +446,13 @@ function classifyCn2(
   return "CN2GIA";
 }
 
-/** 第一跳认不出时，按整条路由里出现过的骨干 ASN 兜底，顺序与 NodeQuality 相同。 */
+function has163Backbone(hops: readonly BackRouteHop[]): boolean {
+  return hops.some((hop, i) =>
+    isDomestic163(hop) && (i < hops.length - 1 || hop.ip.startsWith("202.97.")),
+  );
+}
+
+/** 第一跳认不出时，按整条路由里出现过的骨干 ASN 兜底。 */
 function fallbackByAllAsns(
   carrier: BackRouteCarrier,
   hops: readonly BackRouteHop[],
@@ -444,11 +461,14 @@ function fallbackByAllAsns(
   if (all.has(58807)) return "CMIN2";
   if (all.has(9929)) return "9929";
   if (all.has(10099)) return "10099";
-  if (all.has(23764)) return "CTGGIA";
   if (all.has(4809)) return classifyCn2(carrier, hops, all);
+  if (all.has(23764)) return "CTGGIA";
   if (all.has(9808) || all.has(58453)) return "CMI";
-  if (all.has(4134)) return "163";
+  // 仅见境外电信或目的网的 AS4134，无法证明国际段经过 163。
+  if (hops.some((hop) => hop.mixedCn2)) return "CN2/163";
+  if (has163Backbone(hops)) return "163";
   if (all.has(4837)) return "4837";
+  if (all.has(4134)) return "Hidden";
   return null;
 }
 
@@ -466,8 +486,11 @@ export function classifyBackRoute(carrier: BackRouteCarrier, hops: readonly Back
 
   switch (hops[entry]!.asn) {
     case 4134:
+      if (hops.some((hop) => hop.mixedCn2)) return "CN2/163";
       if (carrier === "ct" && all.has(4809)) return classifyCn2(carrier, hops, all);
-      return "163";
+      // 跨网交接前看到了 CN2，不能因入境后才有地理信息就把整条线路标成 163。
+      if (hops.slice(0, entry).some((hop) => hop.asn === 4809)) return "CN2";
+      return has163Backbone(hops) ? "163" : "Hidden";
     case 4837:
       return entry > 0 && hops[entry - 1]!.asn === 10099 ? "10099" : "4837";
     case 58453:
@@ -512,6 +535,8 @@ export function findTransitAsn(hops: readonly BackRouteHop[]): number | null {
 // ---------------------------------------------------------------------------
 
 export interface BackRouteCarrierResult {
+  /** 仅保存骨干变化点的 [TTL, ASN]，同一 TTL 表示并行响应。 */
+  evidence?: [number, number][];
   /** 判定 code，例如 `ct_cn2_gia`。 */
   code: string;
   /** 进入国内骨干前最后一个境外 ASN；traceroute 回退路径下为 null。 */
@@ -632,7 +657,20 @@ export type BackRouteProbeOutcome =
   | { status: "ok"; result: BackRouteNodeResult }
   | { status: "remote-disabled" | "no-tool" | "failed"; detail: string };
 
-/** 把一台节点的回执变成可保存的结果；三网一个骨干都没认出时判失败、不写回。 */
+/** 仅保留骨干变化，连续相同 ASN 只记第一次出现的跳号。 */
+function backboneEvidence(hops: readonly BackRouteHop[]): [number, number][] {
+  const evidence: [number, number][] = [];
+  for (const hop of hops) {
+    if (hop.mixedCn2) {
+      evidence.push([hop.ttl, 4809], [hop.ttl, 4134]);
+    } else if (hop.asn && CHINA_BACKBONE_ASNS.has(hop.asn) && evidence.at(-1)?.[1] !== hop.asn) {
+      evidence.push([hop.ttl, hop.asn]);
+    }
+  }
+  return evidence;
+}
+
+/** 三网一个骨干都没认出时判失败、不写回。 */
 export function buildBackRouteResult(
   output: string,
   region: BackRouteRegion,
@@ -656,6 +694,7 @@ export function buildBackRouteResult(
     if (ROUTE_CODE_INFO[code]?.grade !== null) recognized += 1;
     result[carrier] = {
       code,
+      evidence: backboneEvidence(hops),
       transit: parsed.tool === "nexttrace" ? findTransitAsn(hops) : null,
     };
   }
@@ -673,7 +712,13 @@ function normalizeCarrierResult(value: unknown): BackRouteCarrierResult | undefi
     typeof raw.transit === "number" && Number.isSafeInteger(raw.transit) && raw.transit > 0
       ? raw.transit
       : null;
-  return { code: raw.code, transit };
+  const evidence = Array.isArray(raw.evidence)
+    ? raw.evidence.filter((pair): pair is [number, number] =>
+        Array.isArray(pair) && pair.length === 2 && Number.isInteger(pair[0]) &&
+        pair[0] > 0 && pair[0] <= 30 && CHINA_BACKBONE_ASNS.has(pair[1]),
+      ).slice(0, 60)
+    : [];
+  return { code: raw.code, transit, ...(evidence.length ? { evidence } : {}) };
 }
 
 export function normalizeBackRouteSettings(value: unknown): BackRouteSettings {
@@ -719,6 +764,13 @@ export interface BackRouteBadge {
   title: string;
 }
 
+export function formatBackRouteEvidence(entry: BackRouteCarrierResult | undefined): string {
+  return entry?.evidence?.map(([ttl, asn], index, pairs) => {
+    if (index && pairs[index - 1]![0] === ttl) return "/AS" + asn;
+    return (index ? " → " : "") + "第 " + ttl + " 跳 AS" + asn;
+  }).join("") ?? "";
+}
+
 export function formatBackRouteBadge(
   carrier: BackRouteCarrier,
   entry: BackRouteCarrierResult | undefined,
@@ -734,11 +786,12 @@ export function formatBackRouteBadge(
   const dateText = Number.isFinite(date.getTime())
     ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
     : "时间未知";
+  const evidence = formatBackRouteEvidence(entry);
   const transitText = entry.transit != null ? ` · 中转 AS${entry.transit}` : "";
   return {
     text,
     grade: info.grade,
-    title: `${BACK_ROUTE_REGION_LABELS[node.region]}${BACK_ROUTE_CARRIER_LABELS[carrier]}回程 ${text}${transitText} · ${node.tool} · ${dateText}`,
+    title: `${BACK_ROUTE_REGION_LABELS[node.region]}${BACK_ROUTE_CARRIER_LABELS[carrier]}回程 ${text}${transitText} · ${node.tool} · ${dateText}${evidence ? " · " + evidence : ""}`,
   };
 }
 

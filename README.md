@@ -178,7 +178,8 @@ chmod 644 /komari/data/theme/LuminaPlus/dist/assets/my-background.mp4
 - 需要节点的 Komari Agent 开启远程控制；后台账号启用 2FA 时 Komari 会拒绝远程执行。
 - 节点没有 nexttrace 时会自动下载固定版本 v1.3.7；无法下载时回退到系统 `traceroute`（只判骨干，不判中转）。
 - 三网 Ping 任务名需包含「电信 / 联通 / 移动」，徽章才能对应到行。
-- 判定口径与 [NodeQuality](https://github.com/LloydAsp/NodeQuality) 的三网回程路由一致（看进入中国大陆后第一跳的 ASN）。唯一的区别是回电信的 CN2：CN2 落地后用 163 骨干（`202.97.*`）跨省转运时，本主题判为 CN2GT，NodeQuality 仍判为 CN2GIA；同省内经过 `202.97.*` 交给省网仍算 CN2GIA。回联通、移动时经过 163 骨干是跨网互联的必经之路，不据此判 CN2GT；采集流程参考 [komari-theme-transit](https://github.com/yyy622hhh/komari-theme-transit)（MIT）。
+- 参考 [NodeQuality](https://github.com/LloydAsp/NodeQuality) 的大陆入口判定。回电信时结合国内 163 和 CN2 的顺序及跨省转运情况细分 GT/GIA。回联通、移动时，若大陆入口为 163 但此前已观察到 AS4809，则显示 CN2，不据此判断套餐等级。同一跳同时出现 AS4809 和 AS4134 时，电信骨干判定显示 CN2/163，表示采样存在分歧。仅见目的网 AS4134 时无法确认骨干。采集流程参考 [komari-theme-transit](https://github.com/yyy622hhh/komari-theme-transit)（MIT）。
+- 重新检测并成功保存后，将鼠标移到首页回程标签，或在主题管理中展开「查看骨干跳点」，即可核对跳号和骨干 ASN。相邻相同骨干只显示首个跳号。只保存这些摘要，不保存逐跳 IP 和原始回执。检测地区取自回程设置，不一定与 Ping 任务的实际目标相同。
 - 显示「无数据」或「隐藏」时，可在主题管理面板点行尾的文档图标查看该节点的原始输出。
 - 可开启「定时自动检测」，频率可选每 1 / 2 / 3 / 6 / 12 小时、每天、每 3 / 7 天，范围可选全部境外节点或仅已检测过的节点。主题没有后端，定时检测由打开着本站任意页面、已登录管理员的浏览器驱动；没有管理员页面打开时不会执行，打开后会补上。
 

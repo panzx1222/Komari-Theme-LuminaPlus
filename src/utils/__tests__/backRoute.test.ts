@@ -134,10 +134,58 @@ describe("backRoute classification (NodeQuality rules)", () => {
 });
 
 describe("backRoute output parsing", () => {
+  it.each(["cu", "cm"] as const)("keeps CN2 before a mainland 163 handoff to %s", (carrier) => {
+    const path = hops([2914], [4809], [4134, true], [carrier === "cu" ? 4837 : 9808, true]);
+    expect(classifyBackRoute(carrier, path)).toBe("CN2");
+    // 只在进入 163 后才出现的跨网跳点不能反推国际段。
+    expect(classifyBackRoute(carrier, hops([4134, true], [4809, true], [4837, true]))).toBe("163");
+  });
+
+  it("does not infer 163 from the destination or a foreign hop alone", () => {
+    expect(classifyBackRoute("ct", hops([2914], [4134, true]))).toBe("Hidden");
+    expect(classifyBackRoute("ct", hops([4134], [4812, true]))).toBe("Hidden");
+  });
+
+  it("keeps conflicting CN2 and 163 samples at the same TTL in either order", () => {
+    const samples = [nt(5, "202.97.1.2", "4134", "中国", "广东"), nt(5, "59.43.1.2", "", "中国", "广东")];
+    for (const pair of [samples, [...samples].reverse()]) {
+      const output = ["__LP_ROUTE_TOOL_nexttrace__", "__LP_ROUTE_SECTION_ct__", ...pair,
+        nt(7, "202.97.2.1", "4134", "中国", "广东"), nt(8, "113.96.1.1", "4134", "中国")].join("\n");
+      const outcome = buildBackRouteResult(output, "gd", 1);
+      expect(outcome.status === "ok" && outcome.result.ct?.code).toBe("CN2/163");
+      if (outcome.status !== "ok") continue;
+      const saved = normalizeBackRouteSettings({ results: { n: outcome.result } }).results.n!;
+      expect(formatBackRouteBadge("ct", saved.ct, saved)?.title).toContain("第 5 跳 AS4809/AS4134");
+      expect(JSON.stringify(saved)).not.toContain("59.43.");
+    }
+  });
+
+  it("round trips the handoff evidence without retaining addresses", () => {
+    const output = ["__LP_ROUTE_TOOL_nexttrace__", "__LP_ROUTE_SECTION_cu__",
+      nt(5, "59.43.1.1", "AS4134", "中国", "香港"),
+      nt(7, "202.97.1.1", "AS4134", "中国", "广东"),
+      nt(8, "219.158.1.1", "AS4837", "中国", "广东")].join("\n");
+    const outcome = buildBackRouteResult(output, "gd", 123);
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    const settings = normalizeBackRouteSettings(JSON.parse(JSON.stringify({ results: { n: outcome.result } })));
+    const node = settings.results.n!;
+    const badge = formatBackRouteBadge("cu", node.cu, node);
+    expect(badge?.text).toBe("CN2");
+    expect(badge?.title).toContain("第 5 跳 AS4809 → 第 7 跳 AS4134 → 第 8 跳 AS4837");
+    expect(JSON.stringify(settings)).not.toContain("59.43.");
+  });
+
+  it("ignores invalid or non-backbone evidence in saved settings", () => {
+    const ct = { code: "163", evidence: [[0, 4809], [4, 4134], [5, 64512], ["6", 4809], [8, 4809, "ip"], null] };
+    const node = normalizeBackRouteSettings({ results: { n: { at: 123, ct } } }).results.n!;
+    expect(node.ct?.evidence).toEqual([[4, 4134]]);
+  });
+
   it("parses nexttrace raw sections and builds a result", () => {
     const parsed = parseBackRouteOutput(NEXTTRACE_OUTPUT);
     expect(parsed.tool).toBe("nexttrace");
-    // 同一跳的第二条记录被忽略，"*" 跳被跳过。
+    // 相同骨干的重复跳点合并，"*" 跳被跳过。
     expect(parsed.carriers.ct?.map((hop) => hop.ttl)).toEqual([1, 2, 4, 5]);
     // 香港不算中国大陆。
     expect(parsed.carriers.cm?.map((hop) => hop.mainland)).toEqual([false, false, true, true]);
@@ -145,9 +193,9 @@ describe("backRoute output parsing", () => {
     const outcome = buildBackRouteResult(NEXTTRACE_OUTPUT, "gd", 1_700_000_000);
     expect(outcome.status).toBe("ok");
     if (outcome.status !== "ok") return;
-    expect(outcome.result.ct).toEqual({ code: "163", transit: 17676 });
-    expect(outcome.result.cu).toEqual({ code: "9929", transit: 979 });
-    expect(outcome.result.cm).toEqual({ code: "CMIN2", transit: null });
+    expect(outcome.result.ct).toEqual({ code: "163", transit: 17676, evidence: [[4, 4134]] });
+    expect(outcome.result.cu).toEqual({ code: "9929", transit: 979, evidence: [[3, 9929]] });
+    expect(outcome.result.cm).toEqual({ code: "CMIN2", transit: null, evidence: [[2, 58807], [3, 9808]] });
 
     const meta = outcome.result;
     expect(formatBackRouteBadge("ct", meta.ct, meta)?.text).toBe("Softbank->163");
@@ -190,7 +238,7 @@ describe("backRoute output parsing", () => {
     expect(outcome.status).toBe("ok");
     if (outcome.status !== "ok") return;
     expect(outcome.result.tool).toBe("traceroute");
-    expect(outcome.result.ct).toEqual({ code: "CN2GIA", transit: null });
+    expect(outcome.result.ct).toEqual({ code: "CN2GIA", transit: null, evidence: [[2, 4809]] });
     expect(outcome.result.cu?.code).toBe("Hidden");
   });
 
@@ -232,8 +280,9 @@ describe("backRoute settings", () => {
     expect(Object.keys(settings.results)).toEqual(["a", "c", "d"]);
     expect(settings.results.c?.ct).toBeUndefined();
     const legacy = settings.results.d!;
-    // 旧版的「163?」现在直接显示 163。
-    expect(formatBackRouteBadge("ct", legacy.ct, legacy)?.text).toBe("163");
+    // 旧数据只有目的网信息时，不再冒充已确认的 163。
+    expect(formatBackRouteBadge("ct", legacy.ct, legacy)).toBeNull();
+    expect(formatBackRouteBadge("ct", settings.results.a!.ct, settings.results.a!)?.text).toBe("Softbank->163");
   });
 
   it("maps ping task names to carriers", () => {
