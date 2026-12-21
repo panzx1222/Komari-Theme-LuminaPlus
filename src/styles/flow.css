@@ -1,0 +1,238 @@
+/* 画布在自定义图片、视频之下。暗色深度和透明度由现有设置控制。 */
+:root, :root[data-appearance="light"] {
+  --bg-0: #edf2fc;
+  --flow-highlight: #ffffffdf;
+  --flow-outline: #819cce42;
+  --flow-shadow: 0 10px 28px -18px #28458544, inset 0 1px var(--flow-highlight);
+  --flow-panel: linear-gradient(124deg, #ffffff85, #f5faff26 60%, #e8edff50),
+    color-mix(in srgb, var(--surface-a) 77%, transparent);
+  --flow-frost: #ffffffa3;
+  --flow-haze: #759bff33;
+  --flow-veil: #edf2fcd9;
+  --flow-ink: #14254b;
+  --flow-banner: radial-gradient(ellipse at 75% 130%, #1a2c6a, transparent 62%),
+    linear-gradient(115deg, #09142b, #0e1b3d 66%, #182054);
+  --flow-hero-shadow: inset 0 0 0 1px #9dceff45, 0 15px 34px -22px #142d6f70;
+}
+:root[data-appearance="dark"] {
+  --bg-0: color-mix(in srgb, #081223, black calc(var(--dark-depth, 0) * 1%));
+  --surface: color-mix(in srgb, #101f36, black calc(var(--dark-depth, 0) * 1%));
+  --surface-elev: color-mix(in srgb, #162845, black calc(var(--dark-depth, 0) * 1%));
+  --surface-sunken: color-mix(in srgb, #0b182d, black calc(var(--dark-depth, 0) * 1%));
+  --flow-highlight: #caecff21;
+  --flow-outline: #8caef632;
+  --flow-shadow: 0 12px 32px -20px #01061b99, inset 0 1px var(--flow-highlight);
+  --flow-panel: linear-gradient(122deg, #688dda17, transparent 51%, #716df00a),
+    color-mix(in srgb, var(--surface-a) 83%, transparent);
+  --flow-frost: #112445c9;
+  --flow-haze: #436aff30;
+  --flow-veil: color-mix(in srgb, var(--bg-0) 86%, transparent);
+  --flow-ink: #eff7ff;
+}
+html:root[data-appearance] {
+  --canvas-glow:
+    radial-gradient(ellipse at 13% 14%, var(--flow-haze), transparent 52%),
+    radial-gradient(ellipse at 92% 36%, #9064ff19, transparent 44%),
+    linear-gradient(var(--flow-veil) 245px, var(--bg-0) 675px), url("./flow.svg");
+  background-size: 100% 100vh, 100% 110vh, 100% 100%, 120% 760px;
+  background-position: center top, center top, center, right -35px;
+}
+
+/* 保留节点卡片的屏外渲染优化，使用静态光泽。 */
+.home-dashboard :is(.server-card,.compact-node-card,.mini-node-card),
+.node-list, .instance-panel, .assets-table-wrap, .traffic-node-card,
+.cost-summary-detail-item, .cost-summary-rate-details, .theme-masthead {
+  border-radius: 20px;
+  box-shadow: var(--flow-shadow);
+}
+.home-dashboard :is(.server-card,.compact-node-card,.mini-node-card):not(.is-offline),
+.node-list, .instance-panel, .assets-table-wrap, .traffic-node-card,
+.cost-summary-detail-item:not([data-renewal-tone]), .cost-summary-rate-details, .theme-masthead {
+  border-color: var(--flow-outline);
+  background: var(--flow-panel);
+}
+.home-dashboard :is(.server-card,.compact-node-card,.mini-node-card)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 57%;
+  height: 88px;
+  background: url("./flow.svg") center / 100% 100% no-repeat;
+  mask-image: linear-gradient(170deg, #000, transparent 80%);
+  opacity: .21;
+  pointer-events: none;
+}
+.home-dashboard .compact-node-info-strip,
+.instance-info-group,
+.traffic-node-card-peaks > div {
+  background: var(--flow-frost);
+  box-shadow: inset 0 1px var(--flow-highlight), inset 0 0 0 1px var(--flow-outline);
+  border-color: transparent;
+  border-radius: 14px;
+}
+.home-dashboard .home-overview,
+.assets-hero, .traffic-summary-grid, .instance-summary {
+  background: var(--flow-banner);
+  border-radius: 23px;
+  box-shadow: var(--flow-hero-shadow);
+  border: none;
+}
+.assets-hero, .traffic-summary-grid, .instance-summary {
+  position: relative;
+  isolation: isolate;
+}
+.assets-hero::before, .traffic-summary-grid::before, .instance-summary::before,
+.theme-masthead::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+  background: url("./flow.svg") right 48% / 85% 145% no-repeat;
+  mask-image: linear-gradient(90deg, transparent 19%, black 53%);
+}
+.assets-hero, .traffic-summary-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: 22px 26px;
+  gap: 7%;
+}
+.assets-hero-main, .traffic-summary-card:first-child {
+  padding: 8px 4px;
+}
+.assets-hero, .traffic-summary-grid {
+  --text-primary: #f8fbff;
+  --text-secondary: #d6e4ff;
+  --text-tertiary: #bdcff1;
+  --status-error: #ffb9c6;
+  --status-success: #7af2dc;
+  --traffic-up: #76ccff;
+  --traffic-down: #60eed4;
+  --hairline: #eaf2ff36;
+}
+.assets-hero .assets-eyebrow, .traffic-summary-head .assets-eyebrow {
+  color: #d5e5ff;
+  font-size: 13px;
+  letter-spacing: .06em;
+}
+.traffic-summary-card:first-child {
+  min-height: 0;
+  background: transparent;
+  border: 0;
+}
+.traffic-summary-total { font-size: clamp(34px, 4vw, 52px); letter-spacing: -.045em; }
+.traffic-summary-card:first-child .traffic-split { max-width: 350px; }
+.assets-ledger, .traffic-summary-card:last-child {
+  border-radius: 17px;
+  border: 1px solid #b9dfff45;
+  box-shadow: inset 0 1px #f3faff29, 0 10px 24px -14px #00042880;
+  background: #172955;
+  padding: 14px 20px;
+  min-height: 126px;
+}
+.assets-ledger .assets-ledger-row:first-child { border-top: none; }
+.instance-summary { padding: 22px; }
+.instance-summary::before {
+  background-size: 82% 108%;
+  background-position: right -40px;
+  mask-image: linear-gradient(90deg, transparent 23%, black 81%);
+}
+.instance-summary .instance-panel-title { font-size: 19px; color: #f8fbff; }
+.instance-summary .instance-panel-description { color: #bed1ed; }
+.instance-summary .instance-switcher-trigger { background: #ffffff20; color: #fff; }
+.instance-summary .instance-panel-header { margin: 0 2px 18px; }
+.instance-summary .instance-info-group {
+  background: #f6f9ff;
+  border-radius: 16px;
+  padding: 12px 15px;
+}
+[data-appearance="dark"] .instance-summary .instance-info-group { background: #122543; }
+.instance-chart-controls .instance-segmented,
+.page-heading a, .home-dashboard .home-sort-trigger, .home-dashboard .orbit-search,
+.home-dashboard .home-region-chip:not([data-active="true"]), .cost-summary-action {
+  border-color: var(--flow-outline);
+  background: var(--flow-frost);
+  box-shadow: var(--flow-shadow);
+}
+.page-heading h1, .instance-info-group-title { color: var(--flow-ink); }
+.theme-masthead { position: relative; isolation: isolate; }
+.theme-masthead::before { opacity: .15; }
+.theme-masthead-meta { flex-wrap: wrap; gap: 14px 24px; max-width: 100%; }
+.theme-masthead-meta dd { overflow-wrap: anywhere; }
+.theme-manage .surface-inset { border-radius: 13px; }
+
+/* 磨砂只在汇总、导航及浮层启用。未支持时使用上面的实色。 */
+@media not (prefers-reduced-transparency: reduce) {
+  @supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+    .assets-ledger, .traffic-summary-card:last-child {
+      background: linear-gradient(115deg, #dfefff26, #a8c8ff0d), #06183980;
+    }
+    .instance-summary .instance-info-group { background: linear-gradient(120deg, #ffffffec, #ebf3ffda); }
+    [data-appearance="dark"] .instance-summary .instance-info-group { background: linear-gradient(120deg, #203658cc, #0c1a34ad); }
+    .assets-ledger, .traffic-summary-card:last-child, .instance-summary .instance-info-group,
+    .instance-chart-controls .instance-segmented, .page-heading a,
+    .home-dashboard .orbit-search, .home-dashboard .home-sort-trigger,
+    .home-dashboard .floating-controls-trigger, .home-dashboard .floating-controls-actions {
+      -webkit-backdrop-filter: blur(18px) saturate(145%);
+      backdrop-filter: blur(18px) saturate(145%);
+    }
+  }
+}
+@media (max-width: 860px) {
+  .assets-hero, .traffic-summary-grid {
+    grid-template-columns: minmax(0,1fr);
+    gap: 14px;
+    padding: 16px;
+  }
+  .assets-hero::before, .traffic-summary-grid::before {
+    background-size: 85% 70%;
+    background-position: right top;
+    mask-image: linear-gradient(90deg, transparent 23%, black 88%);
+  }
+  .traffic-summary-card:first-child { gap: 12px; }
+  .assets-ledger, .traffic-summary-card:last-child { padding: 12px 15px; min-height: 0; }
+  .traffic-summary-head > span:last-child { color: #e2edff; }
+}
+@media (max-width: 720px) {
+  html:root[data-appearance] {
+    background-size: 100% 100vh, 100% 110vh, 100% 100%, 190% 680px;
+    background-position: center top, center top, center, 72% top;
+    --flow-veil: color-mix(in srgb, var(--bg-0) 90%, transparent);
+  }
+  .theme-masthead { padding: 16px; }
+  .theme-masthead::before { background-size: 120% 65%; background-position: right top; }
+  .instance-summary { padding: 14px; }
+  .instance-summary::before { background-size: 100% 260px; background-position: right -18px; }
+  .instance-summary .instance-info-group { padding: 10px; }
+  .instance-summary .instance-panel-header { margin: 3px 0 14px; }
+  .traffic-summary-total { font-size: 34px; }
+}
+
+/* 大面积玻璃在自定义壁纸下沿用站点指定的透明度。 */
+:root[style*="--surface-alpha:"] {
+  --flow-panel: var(--surface-a);
+  --flow-frost: var(--surface-elev-a);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-appearance] {
+    --flow-panel: var(--surface);
+    --flow-frost: var(--surface-elev);
+  }
+  .home-dashboard .control-button {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .theme-manage .instance-segmented.is-scrollable {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+    overflow: visible;
+  }
+  .theme-manage .instance-segmented.is-scrollable button {
+    padding-inline: 6px;
+  }
+}

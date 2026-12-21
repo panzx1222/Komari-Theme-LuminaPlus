@@ -1,6 +1,8 @@
+import { ShareBar } from "@/components/ui/ShareBar";
+import { PageHeading } from "@/components/ui/PageHeading";
 import { Fragment, Suspense, lazy, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, RefreshCw } from "lucide-react";
 import { Flag } from "@/components/ui/Flag";
 import { Spinner } from "@/components/ui/Spinner";
 import { useMinuteClock } from "@/hooks/useClock";
@@ -181,10 +183,7 @@ export function Traffic() {
   return (
     <div className="traffic-page flex flex-col gap-4 py-2">
       <div className="flex items-center justify-between gap-3">
-        <Link to="/" className="instance-page-back">
-          <ChevronLeft size={14} />
-          返回
-        </Link>
+        <PageHeading title="流量统计" />
         <button
           type="button"
           className={`cost-summary-action${trafficQuery.isFetching ? " is-spinning" : ""}`}
@@ -226,10 +225,19 @@ export function Traffic() {
               <strong className="traffic-summary-total">
                 {sampledDetails.length > 0 ? formatBytes(totalUp + totalDown) : "—"}
               </strong>
-              <div className="traffic-summary-directions">
-                <span><ArrowUp size={13} aria-hidden />{formatBytes(totalUp)}</span>
-                <span><ArrowDown size={13} aria-hidden />{formatBytes(totalDown)}</span>
-              </div>
+              {totalUp + totalDown > 0 && (
+                <div className="traffic-split" aria-hidden>
+                  <span style={{ width: (totalUp / (totalUp + totalDown)) * 100 + "%" }} />
+                </div>
+              )}
+              {sampledDetails.length > 0 ? (
+                <div className="traffic-summary-directions">
+                  <span><ArrowUp size={13} aria-hidden />上行 {formatBytes(totalUp)}</span>
+                  <span><ArrowDown size={13} aria-hidden />下行 {formatBytes(totalDown)}</span>
+                </div>
+              ) : (
+                <span className="traffic-no-data">今日暂无采样</span>
+              )}
             </article>
 
             <article className="traffic-summary-card">
@@ -247,7 +255,7 @@ export function Traffic() {
           <div className="assets-section-head">
             <span className="assets-eyebrow">节点明细</span>
             <span className="assets-count">{details.length} 台</span>
-            <span className="traffic-sample-note">峰值按历史采样计算</span>
+            <span className="traffic-sample-note">已采样 {sampledDetails.length} 台 · 峰值按历史采样计算</span>
           </div>
 
           {/* 桌面表格与移动卡片按 JS 媒体查询二选一渲染(与 Assets 同方案),
@@ -281,6 +289,7 @@ export function Traffic() {
                             <Flag region={node.region} size={12} />
                             <span>{node.name}</span>
                           </Link>
+                          {stat.hasSamples && <ShareBar value={total} total={totalUp + totalDown} label="今日流量占比" />}
                         </td>
                         <td data-numeric data-strong>
                           {stat.hasSamples ? (
@@ -345,6 +354,7 @@ export function Traffic() {
                   </header>
                   {stat.hasSamples && (
                     <>
+                      <ShareBar value={total} total={totalUp + totalDown} label="今日流量占比" />
                       <div className="traffic-node-card-directions">
                         <span>↑ {formatBytes(stat.trafficUp)}</span>
                         <span>↓ {formatBytes(stat.trafficDown)}</span>

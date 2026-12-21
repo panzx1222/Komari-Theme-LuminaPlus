@@ -11,6 +11,8 @@
 @import "./node-traffic-popover.css";
 @import "./os-logo.css";
 @import "./numeric.css";
+@import "./orbit.css";
+@import "./flow.css";
 
 @theme {
   --font-sans:

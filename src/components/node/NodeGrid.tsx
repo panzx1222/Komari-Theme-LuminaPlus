@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleDollarSign } from "lucide-react";
+import { Activity, CircleDollarSign, Search, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import {
   useAllNodeMeta,
@@ -110,6 +110,11 @@ function TrafficBarsIcon({ size = 19 }: { size?: number }) {
 function HomeBrand({ siteName }: { siteName: string }) {
   return (
     <header className="home-brand" aria-label="站点名称">
+      <svg className="orbit-logo" viewBox="0 0 36 36" aria-hidden>
+        <path fill="currentColor" d="M18 1 34 10 18 19 2 10Z" />
+        <path fill="currentColor" opacity=".65" d="m2 15 16 9 16-9v6l-16 9-16-9Z" />
+        <path fill="currentColor" opacity=".32" d="m2 24 16 9 16-9-16 12Z" />
+      </svg>
       <h1 className="home-brand-title" title={siteName}>
         {siteName}
       </h1>
@@ -203,6 +208,13 @@ function HomeOverviewCards({
 
   return (
     <section className={`home-overview${dense ? " is-dense" : ""}`} aria-label="首页总览">
+      <div className="orbit-sky" aria-hidden />
+      <header className="orbit-summary">
+        <Activity size={19} aria-hidden />
+        <h2>网络总览</h2>
+        <span>NETWORK OVERVIEW</span>
+        {overview.offlineNodes > 0 && <small>{overview.offlineNodes} 台离线</small>}
+      </header>
       <article className="overview-card" data-metric="online">
         <div className="overview-card-head">
           <span className="overview-card-label">在线节点</span>
@@ -502,12 +514,19 @@ export function NodeGrid() {
   const reorderRegions = useCallback((visibleOrder: string[]) => {
     reorderFilters({ field: "homeRegionOrder", visibleOrder, availableOrder: availableRegions });
   }, [reorderFilters, availableRegions]);
+  const [search, setSearch] = useState("");
   const filteredNodes = useMemo(
-    () =>
-      selectedRegion === HOME_ALL_REGION
-        ? groupFilteredNodes
-        : groupFilteredNodes.filter((node) => getDisplayRegionCode(node.region) === selectedRegion),
-    [groupFilteredNodes, selectedRegion],
+    () => {
+      const term = search.trim().toLowerCase();
+      if (!term && selectedRegion === HOME_ALL_REGION) return groupFilteredNodes;
+      return groupFilteredNodes.filter((node) => {
+        const region = getDisplayRegionCode(node.region);
+        if (selectedRegion !== HOME_ALL_REGION && region !== selectedRegion) return false;
+        return !term || region.toLowerCase().includes(term) ||
+          nameByUuid.get(node.uuid)?.toLowerCase().includes(term);
+      });
+    },
+    [groupFilteredNodes, selectedRegion, nameByUuid, search],
   );
   // 排序在分组筛选之后。离线永远沉底(写死,见 homeSort);实时网速走防抖(键平滑+滞回+5s 重排)。
   const orderedNodes = useHomeNodeOrder({
@@ -592,7 +611,6 @@ export function NodeGrid() {
   // 地区栏:只有一个地区时筛选无意义,>1 才显示。
   const showRegionBar =
     themeSettings.isReady && themeSettings.showRegionBar && regionOptions.length > 1;
-  // 分组标签栏与卡片网格共用列定义，让标签栏左缘对齐首卡。
   const isMini = mode === "mini";
   const isList = mode === "list";
   const { className: gridClassName, minColumnWidth } = GRID_LAYOUT[mode];
@@ -607,17 +625,6 @@ export function NodeGrid() {
       {cards}
     </div>
   );
-  // 迷你与列表档的控件栏借用小卡列宽，避免跟随密集内容列而被压窄。
-  const borrowControlsGrid = isMini || isList;
-  const controlsWrapClassName = borrowControlsGrid
-    ? "grid gap-3 home-controls-bar mb-4"
-    : `${gridWrapClassName} home-controls-bar mb-4`;
-  const controlsStyle = borrowControlsGrid
-    ? {
-        gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${GRID_LAYOUT.compact.minColumnWidth}px), 1fr))`,
-      }
-    : gridStyle;
-
   if (!themeSettings.isReady || !storeHydrated) {
     if (!nodeInfoError) return null;
     return (
@@ -688,21 +695,27 @@ export function NodeGrid() {
       {orderError && (
         <div className="home-filter-order-error" role="alert">{orderError}</div>
       )}
-      {(showGroupTabs || showHomeSort) && (
-        // 分组标签落首列、排序钉在末列右侧；窄屏时两者保持在同一控件栏内。
-        <div className={controlsWrapClassName} style={controlsStyle}>
-          {showGroupTabs && (
-            <GroupTabs
-              groups={groupOptions}
-              selectedGroup={selectedGroup}
-              onSelectGroup={setSelectedGroup}
-              canReorder={filterReorderingEnabled}
-              onReorder={reorderGroups}
-            />
-          )}
-          {showHomeSort && <HomeSortControl state={sort} showPrice={costsVisible} />}
+      <div className="home-controls-bar">
+        <h2 className="orbit-nodes">节点列表 <span>{orderedUuids.length}</span></h2>
+        {showGroupTabs && (
+          <GroupTabs
+            groups={groupOptions}
+            selectedGroup={selectedGroup}
+            onSelectGroup={setSelectedGroup}
+            canReorder={filterReorderingEnabled}
+            onReorder={reorderGroups}
+          />
+        )}
+        <div className="orbit-search">
+          <Search size={15} aria-hidden />
+          <input type="text" aria-label="搜索节点名称或地区代码" placeholder="搜索节点 / 地区"
+            value={search} onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => { if (!event.nativeEvent.isComposing && event.key === "Escape") setSearch(""); }}
+          />
+          {search && <button type="button" aria-label="清空搜索" onClick={() => setSearch("")}><X size={15} /></button>}
         </div>
-      )}
+        {showHomeSort && <HomeSortControl state={sort} showPrice={costsVisible} />}
+      </div>
       {showRegionBar && (
         <RegionTabs
           regions={regionOptions}
@@ -712,7 +725,12 @@ export function NodeGrid() {
           onReorder={reorderRegions}
         />
       )}
-      {isList ? (
+      {search.trim() && !orderedUuids.length ? (
+        <div className="orbit-empty" role="status">
+          当前筛选范围内没有匹配的节点。
+          <button type="button" onClick={() => setSearch("")}>清空搜索</button>
+        </div>
+      ) : isList ? (
         <NodeListView uuids={orderedUuids} showCosts={costsVisible} />
       ) : showTrafficPopover ? (
         <TodayTrafficStatsProvider uuids={trafficUuids}>

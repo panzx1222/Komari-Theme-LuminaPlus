@@ -124,11 +124,7 @@ body::after {
   }
 }
 
-/* 有意不做卡片磨砂(backdrop-filter):它依赖 GPU 合成,不同设备/浏览器渲染差异大
-   (关闭硬件加速的桌面浏览器甚至完全不画),还会和卡片的 content-visibility 优化冲突
-   (Chromium 把 paint containment 视为 backdrop root,吞掉元素自身的 backdrop-filter)。
-   半透明观感 = 纯半透明表面(--surface-a) + 图片上的可读性遮罩(--bg-scrim),
-   两者都是普通绘制,所有设备逐像素一致。 */
+/* 高频刷新的节点卡片保留 content-visibility。实时磨砂只用于少量控件和汇总区域。 */
 
 .surface-inset {
   background: var(--surface-sunken);
@@ -2552,4 +2548,77 @@ body::after {
     gap: 6px;
   }
 
+}
+
+.metric-track {
+  height: 5px;
+  background: var(--progress-bg);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.metric-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.page-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.page-heading h1 {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.page-heading a {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: var(--surface-a);
+  border: 1px solid var(--hairline);
+  color: var(--text-secondary);
+}
+.page-heading a:hover { color: var(--accent-500); }
+
+.instance-info-group-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  margin: 3px 0 9px;
+}
+.instance-info-group-title svg { color: var(--accent-500); }
+.instance-info-group:nth-child(2) svg { color: var(--progress-memory); }
+.instance-info-group:nth-child(3) .instance-info-group-title svg { color: var(--progress-network); }
+.instance-info-item { padding: 6px 0; }
+.instance-info-value { font-variant-numeric: tabular-nums; }
+.instance-status {
+  --tone: var(--status-offline);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  color: color-mix(in srgb, var(--tone) 72%, var(--text-primary));
+  border-radius: 20px;
+  font-weight: 650;
+  padding: 2px 9px;
+}
+.instance-status[data-online="true"] { --tone: var(--status-success); }
+.resource-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px;
+  border: 0;
+}
+.resource-row b {
+  display: inline-block;
+  min-width: 4em;
+}
+.resource-row .metric-track { grid-column: 1 / -1; }
+
+.instance-segmented button[data-active="true"] {
+  color: var(--accent-500);
+  background: color-mix(in srgb, var(--accent-500) 10%, var(--surface-a));
 }

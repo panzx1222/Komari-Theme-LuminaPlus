@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
+import { Cpu, HardDrive, Network, RefreshCw } from "lucide-react";
 import { useNodeMeta, useNodeMetrics } from "@/hooks/useNode";
 import { useMinuteClock } from "@/hooks/useClock";
 import { useTodayTrafficStats } from "@/hooks/useTodayTrafficStats";
@@ -60,6 +60,7 @@ export function InstanceDetails({
 
   return (
     <InstancePanel
+      className="instance-summary"
       title={panelTitle}
       titleAction={<InstanceSwitcher currentUuid={uuid} />}
       description={
@@ -68,8 +69,8 @@ export function InstanceDetails({
     >
       <div className="instance-info-groups">
         <div className="instance-info-group">
-          <div className="instance-info-group-title">系统</div>
-          <InfoRow label="状态" value={isOnline ? "在线" : "离线"} />
+          <div className="instance-info-group-title"><Cpu size={15} />系统</div>
+          <InfoRow label="状态" value={<span className="instance-status" data-online={isOnline}>{isOnline ? "在线" : "离线"}</span>} />
           <InfoRow
             label="CPU"
             value={`${meta.cpu_name || "—"}${meta.cpu_cores > 0 ? ` (x${meta.cpu_cores})` : ""}`}
@@ -81,17 +82,10 @@ export function InstanceDetails({
         </div>
 
         <div className="instance-info-group">
-          <div className="instance-info-group-title">资源</div>
-          <InfoRow label="内存" value={`${formatBytes(metrics.ramUsed)} / ${formatBytes(metrics.ramTotal)}`} />
-          <InfoRow
-            label="Swap"
-            value={
-              metrics.swapTotal > 0
-                ? `${formatBytes(metrics.swapUsed)} / ${formatBytes(metrics.swapTotal)}`
-                : "无"
-            }
-          />
-          <InfoRow label="磁盘" value={`${formatBytes(metrics.diskUsed)} / ${formatBytes(metrics.diskTotal)}`} />
+          <div className="instance-info-group-title"><HardDrive size={15} />资源</div>
+          <ResourceRow label="内存" used={metrics.ramUsed} total={metrics.ramTotal} tone="memory" />
+          <ResourceRow label="Swap" used={metrics.swapUsed} total={metrics.swapTotal} tone="swap" />
+          <ResourceRow label="磁盘" used={metrics.diskUsed} total={metrics.diskTotal} tone="disk" />
           <InfoRow
             label="负载"
             value={`${metrics.load1.toFixed(2)} | ${metrics.load5.toFixed(2)} | ${metrics.load15.toFixed(2)}`}
@@ -103,7 +97,7 @@ export function InstanceDetails({
         </div>
 
         <div className="instance-info-group">
-          <div className="instance-info-group-title">网络</div>
+          <div className="instance-info-group-title"><Network size={15} />网络</div>
           <InfoRow
             label={isOnline ? "实时网络" : "缓存网络"}
             value={`↑ ${formatBytes(metrics.netUp)}/s · ↓ ${formatBytes(metrics.netDown)}/s`}
@@ -177,6 +171,27 @@ function InfoRow({
     <div className="instance-info-item">
       <span className="instance-info-label">{label}</span>
       <div className="instance-info-value">{value}</div>
+    </div>
+  );
+}
+
+function ResourceRow({ label, used, total, tone }: {
+  label: string;
+  used: number;
+  total: number;
+  tone: "memory" | "swap" | "disk";
+}) {
+  if (!(total > 0)) return <InfoRow label={label} value={tone === "swap" ? "无" : "—"} />;
+  const percent = Math.min(100, Math.max(0, used / total * 100));
+  return (
+    <div className="instance-info-item resource-row">
+      <span className="instance-info-label">{label}</span>
+      <span className="instance-info-value">
+        {formatBytes(used)} / {formatBytes(total)} <b>{percent.toFixed(1)}%</b>
+      </span>
+      <span className="metric-track" aria-hidden>
+        <span style={{ width: percent + "%", background: "var(--progress-" + tone + ")" }} />
+      </span>
     </div>
   );
 }

@@ -7,15 +7,11 @@ import {
   Calendar,
   CircleDollarSign,
   Clock3,
-  Cpu,
-  Gauge,
-  HardDrive,
-  MemoryStick,
   Network,
   Unplug,
 } from "lucide-react";
 import { clsx } from "clsx";
-import { Flag } from "@/components/ui/Flag";
+import { NodeIdentity } from "./NodeIdentity";
 import { OsLogo } from "@/components/ui/OsLogo";
 import { useNodeCardModel } from "@/hooks/useNodeCardModel";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
@@ -63,23 +59,19 @@ function clamp01(value: number) {
 }
 
 function CompactGauge({
-  icon,
   label,
   value,
   detail,
   color,
   fraction,
 }: {
-  icon: ReactNode;
   label: string;
   value: string;
   detail?: string;
   color: string;
   fraction: number;
 }) {
-  // 单元素分段条:填充用一个 hard-stop 渐变到 fraction 处,再叠一个重复 mask 打出
-  // 18 个段间空隙。替代了 18 个逐段 <span>(每卡 ×4 个 gauge)—— 那些 span 在每个
-  // 屏外卡片上每 tick 的 reconcile + 样式重算曾是渲染开销大头。
+  // 用单个 CSS 圆环显示资源占用。
   const style = {
     "--compact-gauge-color": color,
     "--compact-gauge-fill": `${clamp01(fraction) * 100}%`,
@@ -93,12 +85,11 @@ function CompactGauge({
     >
       <div className="compact-node-gauge-head">
         <span className="compact-node-gauge-label">
-          {icon}
           <span>{label}</span>
         </span>
         <strong className="tabular">{value}</strong>
       </div>
-      <div className="compact-node-gauge-track" aria-hidden />
+      <div className="orbit-dial" aria-hidden />
     </div>
   );
 }
@@ -120,6 +111,7 @@ function CompactInfoTile({
       style={style}
       aria-label={label}
     >
+      <span className="orbit-info-label" aria-hidden>{label}</span>
       <span className="compact-node-info-content">{children}</span>
     </div>
   );
@@ -205,6 +197,10 @@ function HealthBars({
   kind: "latency" | "loss";
 }) {
   const bars = buckets.slice(-HEALTH_BAR_COUNT);
+  // 延迟柱以当前时间窗内的峰值归一化，色彩仍使用绝对延迟阈值。
+  const peak = kind === "latency"
+    ? bars.reduce((max, { value }) => value != null && Number.isFinite(value) ? Math.max(max, value) : max, 0)
+    : 0;
   const containerRef = useRef<HTMLDivElement>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
@@ -255,8 +251,11 @@ function HealthBars({
       )}
       {bars.map((bucket, index) => {
         const slot = healthBarSlotModel(bucket, kind);
+        const height = peak > 0 && slot.active && bucket.value != null
+          ? Math.max(0.16, bucket.value / peak)
+          : slot.heightFraction;
         const style = {
-          "--compact-health-height": `${slot.heightFraction * 100}%`,
+          "--compact-health-height": `${height * 100}%`,
           "--compact-health-color": slot.color,
           opacity: slot.alpha,
         } as CSSProperties;
@@ -330,7 +329,7 @@ function CompactNodeHeader({
     <header className="compact-node-header">
       <div className="compact-node-title-wrap">
         <div className="compact-node-title-row">
-          <Flag region={node.region} size={15} />
+          <NodeIdentity region={node.region} online={node.online} />
           <Link
             to={`/instance/${encodeURIComponent(node.uuid)}`}
             className="compact-node-title"
@@ -408,7 +407,6 @@ function CompactNodeVitals({
   return (
     <div className="compact-node-vitals">
       <CompactGauge
-        icon={<Cpu size={12} />}
         label="CPU"
         value={formatCompactPercent(node.cpuPct)}
         detail={`${node.cpu_cores || 0} 核`}
@@ -416,7 +414,6 @@ function CompactNodeVitals({
         color="var(--progress-cpu)"
       />
       <CompactGauge
-        icon={<MemoryStick size={12} />}
         label="内存"
         value={formatCompactPercent(node.ramPct)}
         detail={`${formatBytes(node.ramUsed)} / ${formatBytes(node.ramTotal)}`}
@@ -424,7 +421,6 @@ function CompactNodeVitals({
         color="var(--progress-memory)"
       />
       <CompactGauge
-        icon={<HardDrive size={12} />}
         label="磁盘"
         value={formatCompactPercent(node.diskPct)}
         detail={`${formatBytes(node.diskUsed)} / ${formatBytes(node.diskTotal)}`}
@@ -432,7 +428,6 @@ function CompactNodeVitals({
         color="var(--progress-disk)"
       />
       <CompactGauge
-        icon={<Gauge size={12} />}
         label="负载"
         value={node.load1.toFixed(2)}
         detail={`${node.load5.toFixed(2)} / ${node.load15.toFixed(2)}`}

@@ -5,7 +5,7 @@
   position: relative;
   background: var(--surface-a);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 17px;
   content-visibility: auto;
   box-shadow: none;
   overflow: hidden;
@@ -24,7 +24,7 @@
 .server-card:hover,
 .compact-node-card:hover,
 .mini-node-card:hover {
-  border-color: var(--border-strong);
+  border-color: color-mix(in srgb, var(--accent-500) 40%, var(--border));
   background: color-mix(in srgb, var(--hover-bg-a) 38%, var(--surface-a));
 }
 
@@ -244,16 +244,31 @@
   opacity: 0;
 }
 
-.metric-track {
-  height: 8px;
-  min-width: 0;
+.node-identity {
+  display: grid;
+  position: relative;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--hover-bg-a);
 }
 
-.metric-track-canvas {
-  display: block;
-  width: 100%;
-  height: 8px;
+.node-identity::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--text-tertiary);
 }
+
+.node-identity[data-online="true"]::after { background: var(--status-success); }
+.node-identity[data-online="false"]::after { background: var(--status-offline); }
 
 /* 大卡分区使用一套连续节奏，避免每个数据块都变成小卡片。 */
 .server-card-stack > .card-metric-section + .card-metric-section {

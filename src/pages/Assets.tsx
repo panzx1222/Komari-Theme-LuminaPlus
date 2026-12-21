@@ -1,7 +1,9 @@
+import { ShareBar } from "@/components/ui/ShareBar";
+import { PageHeading } from "@/components/ui/PageHeading";
 import { useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { CalendarClock, ChevronDown, ChevronLeft, ChevronUp, RefreshCw } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Flag } from "@/components/ui/Flag";
 import { Spinner } from "@/components/ui/Spinner";
@@ -256,10 +258,7 @@ export function Assets() {
   return (
     <div className="assets-page flex flex-col gap-4 py-2">
       <div className="flex items-center justify-between gap-3">
-        <Link to="/" className="instance-page-back">
-          <ChevronLeft size={14} />
-          返回
-        </Link>
+        <PageHeading title="节点资产" />
         <button
           type="button"
           className={`cost-summary-action${rateQuery.isFetching ? " is-spinning" : ""}`}
@@ -284,14 +283,14 @@ export function Assets() {
       ) : (
         <>
           <section className="assets-hero" aria-label="资产汇总">
-            <span className="assets-hero-mark" aria-hidden>
-              ¥
-            </span>
             <div className="assets-hero-main">
               <span className="assets-eyebrow" title="按各节点账单价格折算的剩余价值，不含收购溢价">
                 剩余价值
               </span>
               <HeroMoney value={summary ? summary.remainingCny : null} />
+              {summary && (
+                <span className="assets-coverage">已计入 {summary.details.filter((item) => item.counted).length} / {summary.details.length} 台节点 · 按账单价格折算</span>
+              )}
             </div>
             <dl className="assets-ledger">
               {ledgerRows.map((row) => (
@@ -304,7 +303,7 @@ export function Assets() {
           </section>
 
           <div className="assets-section-head">
-            <span className="assets-eyebrow">明细</span>
+            <span className="assets-eyebrow">资产明细</span>
             <span className="assets-count">{detailRows.length} 台</span>
             {renewalReminders.length > 0 && (
               <span className="assets-renewal-inline">
@@ -404,6 +403,7 @@ export function Assets() {
                         </td>
                         <td data-numeric data-strong>
                           {detail.counted ? formatCnyMoney(detail.remainingCny) : "—"}
+                          {detail.counted && <ShareBar value={detail.remainingCny} total={summary.remainingCny} label="剩余价值占比" />}
                         </td>
                         <td data-numeric>
                           {detail.premiumCny !== 0 ? (
@@ -478,6 +478,7 @@ export function Assets() {
                           {detail.counted ? formatCnyMoney(detail.remainingCny) : "—"}
                         </strong>
                       </div>
+                      {detail.counted && <ShareBar value={detail.remainingCny} total={summary.remainingCny} label="剩余价值占比" />}
                       <div className="cost-summary-detail-meta">
                         <span className="cost-summary-price-chip">{priceLabel}</span>
                         {detail.premiumCny !== 0 && (

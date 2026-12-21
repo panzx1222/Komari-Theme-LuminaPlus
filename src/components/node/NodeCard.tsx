@@ -26,7 +26,7 @@ import {
   speedRateColor,
   trafficQuotaSegmentColor,
 } from "@/utils/metricTone";
-import { Flag } from "@/components/ui/Flag";
+import { NodeIdentity } from "./NodeIdentity";
 import { OsLogo } from "@/components/ui/OsLogo";
 import { MetricBar } from "./MetricBar";
 import { LatencyBars } from "./LatencyBars";
@@ -126,7 +126,6 @@ export const NodeCard = memo(function NodeCard({
           <NodeMetricSection
             node={node}
             loadFraction={loadFraction}
-            redrawKey={redrawKey}
           />
 
           <NodeTrafficSection
@@ -213,7 +212,7 @@ function NodeCardHeader({
     <header className="server-card-header">
       <div className="server-card-title-block">
         <div className="server-card-title-row">
-          <Flag region={node.region} size={15} />
+          <NodeIdentity region={node.region} online={node.online} />
           <Link
             to={`/instance/${encodeURIComponent(node.uuid)}`}
             className="server-card-title-link"
@@ -252,11 +251,9 @@ function NodeCardHeader({
 function NodeMetricSection({
   node,
   loadFraction,
-  redrawKey,
 }: {
   node: NodeCardNode;
   loadFraction: number;
-  redrawKey: string;
 }) {
   return (
     <div className="card-metric-section server-metric-grid">
@@ -267,7 +264,6 @@ function NodeMetricSection({
         unit="%"
         detailText={`${node.cpu_cores || 0} 核`}
         fraction={node.cpuPct / 100}
-        redrawKey={redrawKey}
         paint="var(--progress-cpu)"
       />
       <MetricBar
@@ -277,7 +273,6 @@ function NodeMetricSection({
         unit="%"
         detailText={`${formatBytes(node.ramUsed)} / ${formatBytes(node.ramTotal)}`}
         fraction={node.ramPct / 100}
-        redrawKey={redrawKey}
         paint="var(--progress-memory)"
       />
       <MetricBar
@@ -287,7 +282,6 @@ function NodeMetricSection({
         unit="%"
         detailText={`${formatBytes(node.diskUsed)} / ${formatBytes(node.diskTotal)}`}
         fraction={node.diskPct / 100}
-        redrawKey={redrawKey}
         paint="var(--progress-disk)"
       />
       <MetricBar
@@ -295,7 +289,6 @@ function NodeMetricSection({
         label="负载"
         valueText={node.load1.toFixed(2)}
         fraction={loadFraction}
-        redrawKey={redrawKey}
         paint="var(--progress-load)"
       />
     </div>
